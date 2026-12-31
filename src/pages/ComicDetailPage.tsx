@@ -1,7 +1,7 @@
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import React from "react";
 import { useParams, Link } from "react-router-dom";
-import { comics } from "../data/comics";
+import { useCatalog } from "../contexts/CatalogContext";
 import { useCart } from "../contexts/CartContext";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 
 export const ComicDetailPage = () => {
+  const { comics } = useCatalog();
   const { id } = useParams<{ id: string }>();
-  const { addToCart } = useCart();
+  const { addToCart, state } = useCart();
+  const { loading, error } = useCatalog();
 
   const comic = comics.find(
     (c) => c.id === parseInt(id || "0"),
@@ -94,11 +96,12 @@ export const ComicDetailPage = () => {
             <div className="space-y-4">
               <Button
                 onClick={handleAddToCart}
+                disabled={loading || !!error || !comic.stock || (state.items.find(item => item.id === comic.id)?.quantity ?? 0) >= Math.min(99, comic.stock ?? 0)}
                 size="lg"
                 className="w-full"
               >
                 <ShoppingCart className="h-5 w-5 mr-2" />
-                Add to Cart - ${comic.price}
+                {!comic.stock ? 'Out of stock' : `Add to Cart - $${comic.price.toFixed(2)}`}
               </Button>
 
               <div className="grid grid-cols-2 gap-4">

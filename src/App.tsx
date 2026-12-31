@@ -12,18 +12,23 @@ import { ComicDetailPage } from './pages/ComicDetailPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { AboutPage, NotFoundPage } from './pages/InfoPages';
 import { useLocation } from 'react-router-dom';
+import { CatalogProvider, useCatalog } from './contexts/CatalogContext';
 
 function PageEffects() {
   const { pathname } = useLocation();
   const { notice, dismissNotice } = useCart();
+  const { error, refresh } = useCatalog();
   React.useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
-  return notice ? <div className="cart-notice" role="status"><span>{notice}</span><button onClick={dismissNotice} aria-label="Dismiss notification">×</button></div> : null;
+  return <>
+    {error && <div className="catalog-error" role="alert">{error} <button onClick={() => void refresh()}>Retry</button></div>}
+    {notice && <div className="cart-notice" role="status"><span>{notice}</span><button onClick={dismissNotice} aria-label="Dismiss notification">×</button></div>}
+  </>;
 }
 
 export default function App() {
   return (
     <ThemeProvider>
-      <CartProvider>
+      <CatalogProvider><CartProvider>
         <Router>
           <div className="min-h-screen flex flex-col bg-background text-foreground">
             <Navbar />
@@ -43,7 +48,7 @@ export default function App() {
             <PageEffects />
           </div>
         </Router>
-      </CartProvider>
+      </CartProvider></CatalogProvider>
     </ThemeProvider>
   );
 }

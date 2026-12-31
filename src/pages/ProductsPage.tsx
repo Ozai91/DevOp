@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { comics } from '../data/comics';
+import { useCatalog } from '../contexts/CatalogContext';
 import { ComicCard } from '../components/ComicCard';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -8,6 +8,7 @@ import { Search, Filter } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 export const ProductsPage = () => {
+  const { comics } = useCatalog();
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('title');
   const [params, setParams] = useSearchParams();
@@ -23,7 +24,7 @@ export const ProductsPage = () => {
   const publishers = useMemo(() => {
     const allPublishers = comics.map(comic => comic.publisher);
     return ['all', ...new Set(allPublishers)];
-  }, []);
+  }, [comics]);
 
   const filteredAndSortedComics = useMemo(() => {
     let filtered = comics.filter(comic => {
@@ -50,7 +51,7 @@ export const ProductsPage = () => {
     });
 
     return filtered;
-  }, [searchTerm, sortBy, filterPublisher]);
+  }, [comics, searchTerm, sortBy, filterPublisher]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -118,7 +119,7 @@ export const ProductsPage = () => {
 
         {/* Comics Grid */}
         {filteredAndSortedComics.length > 0 ? (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="comic-grid">
             {filteredAndSortedComics.map(comic => (
               <ComicCard key={comic.id} comic={comic} />
             ))}

@@ -1,34 +1,41 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../contexts/CartContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { submitToStore, formError } from '../api';
+import { useCatalog } from '../contexts/CatalogContext';
+import { calculateTotals, money } from '../data/pricing.mjs';
 
 export const CheckoutPage = () => {
   const { state, clearCart } = useCart();
+  const { refresh, loading, error: catalogError } = useCatalog();
+  const unavailable = state.items.some(item => item.quantity > (item.stock ?? 0));
   const [receipt, setReceipt] = useState<{ number: string; total: number } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const shipping = state.total >= 50 ? 0 : 5.99;
-  const tax = Math.round(state.total * 0.08 * 100) / 100;
-  const total = Math.round((state.total + shipping + tax) * 100) / 100;
+  const attempt = useRef<{ key: string; id: string } | null>(null);
+  const { shipping, tax, total } = calculateTotals(Math.round(state.total * 100));
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!state.items.length) return;
+    if (!state.items.length || unavailable || loading || catalogError) return;
     const details = Object.fromEntries(new FormData(event.currentTarget));
+    const items = state.items.map(({ id, quantity, price }) => ({ id, quantity, priceCents: Math.round(price * 100) }));
+    const key = JSON.stringify({ details, items });
+    if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     setBusy(true);
     setError('');
     try {
       const result = await submitToStore<{ reference: string; total: number }>('orders', {
-        ...details, items: state.items.map(({ id, quantity }) => ({ id, quantity })),
+        ...details, items, requestId: attempt.current.id,
       });
       setReceipt({ number: result.reference, total: result.total });
       clearCart();
+      void refresh();
       window.scrollTo(0, 0);
-    } catch (err) { setError(formError(err)); }
+    } catch (err) { setError(formError(err)); void refresh(); }
     finally { setBusy(false); }
   };
 
@@ -68,7 +75,8 @@ export const CheckoutPage = () => {
               <label className="checkout-field">State<Input name="region" required autoComplete="address-level1" /></label>
               <label className="checkout-field">ZIP code<Input name="postal" required autoComplete="postal-code" /></label>
               {error && <p role="alert">{error}</p>}
-              <Button type="submit" disabled={busy} className="w-full">Place order</Button>
+              {unavailable && <p role="alert">Some quantities exceed current stock. <Link to="/cart" className="underline">Update your cart</Link>.</p>}
+              <Button type="submit" disabled={busy || loading || !!catalogError || unavailable} className="w-full">{busy ? 'Submitting…' : 'Place order'}</Button>
             </form>
           </CardContent>
         </Card>
@@ -79,9 +87,9 @@ export const CheckoutPage = () => {
             </div>)}
             <hr />
             <div className="flex justify-between"><span>Subtotal</span><span>${state.total.toFixed(2)}</span></div>
-            <div className="flex justify-between"><span>Shipping</span><span>${shipping.toFixed(2)}</span></div>
-            <div className="flex justify-between"><span>Estimated tax</span><span>${tax.toFixed(2)}</span></div>
-            <div className="flex justify-between font-bold"><span>Total</span><span>${total.toFixed(2)}</span></div>
+            <div className="flex justify-between"><span>Shipping</span><span>{money(shipping)}</span></div>
+            <div className="flex justify-between"><span>Estimated tax</span><span>{money(tax)}</span></div>
+            <div className="flex justify-between font-bold"><span>Total</span><span>{money(total)}</span></div>
           </CardContent>
         </Card>
       </div>

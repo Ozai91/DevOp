@@ -1,9 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Book, Mail, Phone, MapPin } from 'lucide-react';
-import { comics } from '../data/comics';
+import { Book, Mail } from 'lucide-react';
+import { useCatalog } from '../contexts/CatalogContext';
 
 export const Footer = () => {
+  const { comics } = useCatalog();
   const publishers = [...new Set(comics.map(comic => comic.publisher))];
   return (
     <footer className="bg-background border-t border-border">
@@ -34,9 +35,8 @@ export const Footer = () => {
           <div>
             <h3 className="font-semibold mb-4">Contact Info</h3>
             <div className="space-y-3 text-muted-foreground">
-              <div className="flex items-center space-x-2"><MapPin className="h-4 w-4" /><span>123 Comic Street, City, State 12345</span></div>
-              <div className="flex items-center space-x-2"><Phone className="h-4 w-4" /><span>(555) 123-4567</span></div>
               <div className="flex items-center space-x-2"><Mail className="h-4 w-4" /><Link to="/contact">Contact the store</Link></div>
+              <p>Shipping within the United States.</p>
             </div>
           </div>
         </div>

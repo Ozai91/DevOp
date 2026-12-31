@@ -1,43 +1,77 @@
 # Comic Central
 
-A responsive comic storefront built with React, Vite, and TypeScript. Browse and filter the catalog, view comic details, manage a persistent cart, submit orders for manual processing, and receive contact and newsletter requests.
+A responsive comic storefront with a React and TypeScript frontend, a Node.js API, and persistent SQLite storage.
 
-## Run locally
+## Getting started
 
-Use a Node.js version supported by Vite 6.
+Use Node.js 22.13 or newer. Node.js 24 is recommended.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Open the address printed by Vite. To serve the built application locally:
+Open the address printed by Vite. The development server runs the store API alongside the storefront.
+
+To run the built application:
 
 ```sh
 npm run build
 npm start
 ```
 
-Both commands run the store API alongside the application. A static file host alone cannot process the forms or orders.
+The standalone server listens on port 3000 by default. Set `PORT` to change it. Set `COMIC_DATA_DIR` to choose the persistent data directory. The default is `~/.comic-central`.
 
 ## Store operations
 
-Submissions are appended as JSON lines to the following files in `~/.comic-central`:
+The database is created on first use. The initial catalog is imported from `src/data/catalog.json` with 25 copies per title. Existing inventory and prices are preserved on subsequent starts. Earlier JSON lines submissions in the data directory are imported once. The original files remain available.
 
-- `orders.jsonl`: pending orders, shipping details, item prices and totals.
-- `messages.jsonl`: contact form submissions.
-- `newsletter.jsonl`: subscriber email addresses.
+Use the store command to manage the catalog and process submissions.
 
-Set `COMIC_DATA_DIR` to use a different persistent directory. The application creates the directory on the first submission. Store operators can use these files to process orders and respond to requests. Payment collection, fulfillment, and newsletter delivery are manual; no payment or email provider is connected.
+```sh
+npm run store -- inventory
+npm run store -- stock 1 40
+npm run store -- price 1 5.49
+npm run store -- add-comic new-comic.json
+npm run store -- edit-comic 1 updated-comic.json
+npm run store -- archive 1
+npm run store -- restore 1
+npm run store -- orders
+npm run store -- orders ORDER_REFERENCE
+npm run store -- order-status ORDER_REFERENCE processing
+npm run store -- order-status ORDER_REFERENCE shipped
+npm run store -- messages
+npm run store -- message-read 1
+npm run store -- subscribers
+npm run store -- unsubscribe reader@example.com
+```
 
-The checkout uses a flat 8% estimated tax and $5.99 shipping, with free shipping from $50. Update the calculations in `server/store.mjs`, `src/pages/CartPage.tsx`, and `src/pages/CheckoutPage.tsx` when changing these rules.
+A comic JSON file contains `title`, `publisher`, `author`, `issue`, `description`, and `image`. New comics also require `price` in dollars and `stock` as a whole number. Editing details leaves price and stock unchanged.
 
-## Project layout
+Orders begin as pending. An operator can move them to processing or cancelled. Processing orders can be shipped or cancelled. Cancellation restores reserved stock. Order references and totals are retained in the database.
 
-- `src/data/catalog.json`: shared catalog used by the storefront and order processing.
-- `src/pages/`: storefront routes.
-- `src/contexts/`: cart and theme state.
-- `server/store.mjs`: local submission persistence.
-- `vite.config.ts`: application and API integration.
+## Checkout
 
-Cart contents and theme preferences are saved in the browser. Catalog images use remote URLs with a local visual fallback.
+Checkout records shipping details and reserves inventory. The server calculates prices and totals using integer cents. A retry of the same checkout attempt returns the original order. Shipping is $5.99 below $50 and free from $50. Estimated tax is 8%. The shared calculation lives in `src/data/pricing.mjs`.
+
+Payment, fulfillment, and newsletter delivery are handled manually. Online payment collection and outgoing email require provider accounts and store configuration. The storefront does not collect card details.
+
+## Verification
+
+```sh
+npm run typecheck
+npm test
+npm run smoke
+```
+
+The smoke check builds the application and starts a temporary server with a separate temporary database. It checks a direct storefront route, catalog access, order retries, inventory, contact submissions, and subscriptions.
+
+## Project structure
+
+- `src/pages/` contains the storefront pages.
+- `src/contexts/` contains catalog, cart, and theme state.
+- `src/data/` contains the initial catalog and shared pricing calculations.
+- `server/database.mjs` manages persistence and order transactions.
+- `server/store.mjs` provides the application API.
+- `server/main.mjs` serves the built application.
+- `server/cli.mjs` provides store operations.

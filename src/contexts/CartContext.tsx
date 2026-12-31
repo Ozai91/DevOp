@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useReducer, useState, ReactNode } from 'react';
 import { comics } from '../data/comics';
+import { useCatalog } from './CatalogContext';
 
 interface Comic {
   id: number;
@@ -10,6 +11,7 @@ interface Comic {
   author: string;
   issue: string;
   description: string;
+  stock?: number;
 }
 
 interface CartItem extends Comic {
@@ -25,10 +27,18 @@ type CartAction =
   | { type: 'ADD_TO_CART'; payload: Comic }
   | { type: 'REMOVE_FROM_CART'; payload: number }
   | { type: 'UPDATE_QUANTITY'; payload: { id: number; quantity: number } }
+  | { type: 'SYNC_CATALOG'; payload: Comic[] }
   | { type: 'CLEAR_CART' };
 
 const cartReducer = (state: CartState, action: CartAction): CartState => {
   switch (action.type) {
+    case 'SYNC_CATALOG': {
+      const items = state.items.flatMap(item => {
+        const current = action.payload.find(comic => comic.id === item.id);
+        return current ? [{ ...current, quantity: item.quantity }] : [];
+      });
+      return { items, total: items.reduce((sum, item) => sum + item.price * item.quantity, 0) };
+    }
     case 'ADD_TO_CART': {
       const existingItem = state.items.find(item => item.id === action.payload.id);
       
@@ -89,13 +99,20 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const CartProvider = ({ children }: { children: ReactNode }) => {
+  const catalog = useCatalog();
   const [state, dispatch] = useReducer(cartReducer, undefined, (): CartState => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('comic-central-cart') || '[]');
       if (!Array.isArray(saved)) return { items: [], total: 0 };
       const items: CartItem[] = [];
       for (const entry of saved) {
-        const comic = comics.find(c => c.id === entry?.id);
+        const snapshot = entry?.comic;
+        const validSnapshot = snapshot && snapshot.id === entry.id && Number.isInteger(snapshot.id) &&
+          typeof snapshot.title === 'string' && typeof snapshot.publisher === 'string' &&
+          typeof snapshot.author === 'string' && typeof snapshot.issue === 'string' &&
+          typeof snapshot.image === 'string' && typeof snapshot.description === 'string' &&
+          Number.isFinite(snapshot.price) && snapshot.price > 0;
+        const comic = validSnapshot ? snapshot as Comic : comics.find(c => c.id === entry?.id);
         if (comic && Number.isInteger(entry.quantity) && entry.quantity > 0 && entry.quantity <= 99 && !items.some(i => i.id === comic.id)) {
           items.push({ ...comic, quantity: entry.quantity });
         }
@@ -106,8 +123,12 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    if (!catalog.loading && !catalog.error) dispatch({ type: 'SYNC_CATALOG', payload: catalog.comics });
+  }, [catalog.comics, catalog.loading, catalog.error]);
+
+  useEffect(() => {
     try {
-      localStorage.setItem('comic-central-cart', JSON.stringify(state.items.map(({ id, quantity }) => ({ id, quantity }))));
+      localStorage.setItem('comic-central-cart', JSON.stringify(state.items.map(({ quantity, ...comic }) => ({ id: comic.id, quantity, comic }))));
     } catch { /* The cart still works for this session. */ }
   }, [state.items]);
 
@@ -118,8 +139,9 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   }, [notice]);
 
   const addToCart = (comic: Comic) => {
-    if ((state.items.find(item => item.id === comic.id)?.quantity ?? 0) >= 99) {
-      setNotice('Maximum quantity reached for this comic.');
+    const limit = Math.min(99, comic.stock ?? 0);
+    if (catalog.loading || catalog.error || (state.items.find(item => item.id === comic.id)?.quantity ?? 0) >= limit) {
+      setNotice('No more copies are currently available.');
       return;
     }
     dispatch({ type: 'ADD_TO_CART', payload: comic });

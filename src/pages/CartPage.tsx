@@ -2,6 +2,8 @@ import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../contexts/CartContext';
+import { useCatalog } from '../contexts/CatalogContext';
+import { calculateTotals, money } from '../data/pricing.mjs';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -9,6 +11,9 @@ import { Minus, Plus, Trash2, ShoppingBag, ArrowLeft } from 'lucide-react';
 
 export const CartPage = () => {
   const { state, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { loading, error, refresh } = useCatalog();
+  const unavailable = state.items.some(item => item.quantity > (item.stock ?? 0));
+  const totals = calculateTotals(Math.round(state.total * 100));
 
   const handleQuantityChange = (id: number, newQuantity: number) => {
     if (newQuantity === 0) {
@@ -85,6 +90,7 @@ export const CartPage = () => {
                           <Badge variant="secondary" className="mt-1">
                             {item.publisher}
                           </Badge>
+                          {item.quantity > (item.stock ?? 0) && <p className="stock-warning">Only {item.stock ?? 0} available</p>}
                         </div>
                         <Button 
                           variant="ghost" 
@@ -111,7 +117,7 @@ export const CartPage = () => {
                           <Button 
                             variant="outline" 
                             size="sm"
-                            disabled={item.quantity >= 99}
+                            disabled={item.quantity >= Math.min(99, item.stock ?? 0)}
                             aria-label={`Increase quantity of ${item.title}`}
                             onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
                           >
@@ -161,13 +167,13 @@ export const CartPage = () => {
                 <div className="flex justify-between">
                   <span>Shipping:</span>
                   <span className="text-green-600">
-                    {state.total >= 50 ? 'Free' : '$5.99'}
+                    {totals.shipping === 0 ? 'Free' : money(totals.shipping)}
                   </span>
                 </div>
                 
                 <div className="flex justify-between">
                   <span>Tax:</span>
-                  <span>${(state.total * 0.08).toFixed(2)}</span>
+                  <span>{money(totals.tax)}</span>
                 </div>
                 
                 <hr />
@@ -175,17 +181,20 @@ export const CartPage = () => {
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total:</span>
                   <span className="text-green-600">
-                    ${(state.total + (state.total >= 50 ? 0 : 5.99) + (state.total * 0.08)).toFixed(2)}
+                    {money(totals.total)}
                   </span>
                 </div>
                 
-                {state.total < 50 && (
+                {totals.subtotal < 5000 && (
                   <p className="text-sm text-blue-600 bg-blue-50 p-3 rounded-lg">
-                    Add ${(50 - state.total).toFixed(2)} more for free shipping!
+                    Add {money(5000 - totals.subtotal)} more for free shipping!
                   </p>
                 )}
                 
-                <Button asChild className="w-full" size="lg"><Link to="/checkout">Proceed to Checkout</Link></Button>
+                {unavailable && <p className="stock-warning">Update unavailable quantities before checkout. <button className="underline" onClick={() => void refresh()}>Refresh stock</button></p>}
+                {unavailable || loading || error
+                  ? <Button disabled className="w-full" size="lg">Proceed to Checkout</Button>
+                  : <Button asChild className="w-full" size="lg"><Link to="/checkout">Proceed to Checkout</Link></Button>}
                 
                 <div className="text-center text-sm text-muted-foreground">
                   <p>Orders are processed manually</p>
